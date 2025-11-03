@@ -1,89 +1,3 @@
-import math
-import numpy as np
-from typing import List, Tuple
-import random
-
-
-class Vector:
-    def __init__(self, data: List[float]):
-        self.data = data
-        self.len = len(data)
-
-    def __getitem__(self, index):
-        return self.data[index]
-
-    def __setitem__(self, index, value):
-        self.data[index] = value
-
-    def __len__(self):
-        return self.len
-
-    def __str__(self):
-        return str(self.data)
-
-    def norm_1(self):
-        return sum(abs(x) for x in self.data)
-
-    def norm_2(self):
-        return math.sqrt(sum(x * x for x in self.data))
-
-    def norm_inf(self) -> float:
-        return max(abs(x) for x in self.data)
-
-    def dot(self, other: 'Vector'):
-        if self.len != other.len:
-            raise ValueError("Векторы разной размерности")
-        return sum(self[i] * other[i] for i in range(self.len))
-
-    def __add__(self, other: 'Vector'):
-        if self.len != other.len:
-            raise ValueError("Векторы разной размерности")
-        return Vector([self[i] + other[i] for i in range(self.len)])
-
-    def __sub__(self, other: 'Vector'):
-        if self.len != other.len:
-            raise ValueError("Векторы разной размерности")
-        return Vector([self[i] - other[i] for i in range(self.len)])
-
-    def __mul__(self, scalar):
-        return Vector([x * scalar for x in self.data])
-
-    def __rmul__(self, scalar):
-        return self * scalar
-
-
-class Matrix:
-    def __init__(self, data: List[List[float]]):
-        self.data = data
-        self.rows = len(data)
-        self.cols = len(data[0]) if self.rows > 0 else 0
-
-        for row in data:
-            if len(row) != self.cols:
-                raise ValueError("Строки разной длины")
-
-    def __getitem__(self, index):
-        i, j = index
-        return self.data[i][j]
-
-    def __setitem__(self, index, value):
-        i, j = index
-        self.data[i][j] = value
-
-    def __str__(self):
-        return '\n'.join([' '.join(f'{x:8.4f}' for x in row) for row in self.data])
-
-    def get_row(self, i):
-        return Vector(self.data[i][:])
-
-    def get_col(self, j):
-        return Vector([self[i, j] for i in range(self.rows)])
-
-    def norm_1(self):
-        col_sums = [sum(abs(self[i, j]) for i in range(self.rows)) for j in range(self.cols)]
-        return max(col_sums)
-
-    def norm_2(self):
         if self.rows == 0 or self.cols == 0:
             return 0.0
         np_matrix = np.array(self.data)
@@ -308,7 +222,7 @@ def lup_decomposition(A):
     return Matrix(L), Matrix(U), Matrix(P), op
 
 
-def lu_decomposition(A):
+def lu_decomposition(A: Matrix):
     n = A.rows
     L = [[0.0] * n for _ in range(n)]
     U = [[0.0] * n for _ in range(n)]
@@ -316,62 +230,81 @@ def lu_decomposition(A):
 
     for i in range(n):
         for j in range(i, n):
-            summ = 0.0
-            for k in range(i):
-                summ += L[i][k] * U[k][j]
-                op += 2
-            U[i][j] = A[i, j] - summ
-            op += 1
+            if i == 0:
+                U[i][j] = A[i, j]
+            else:
+                summ = 0.0
+                for k in range(i):
+                    summ += L[i][k] * U[k][j]
+                    op += 2
+                U[i][j] = A[i, j] - summ
+                op += 1
 
         L[i][i] = 1.0
+
         for j in range(i + 1, n):
-            summ = 0.0
-            for k in range(i):
-                summ += L[j][k] * U[k][i]
+            if i == 0:
+                L[j][i] = A[j, i] / U[i][i]
+                op += 1
+            else:
+                summ = 0.0
+                for k in range(i):
+                    summ += L[j][k] * U[k][i]
+                    op += 2
+                L[j][i] = (A[j, i] - summ) / U[i][i]
                 op += 2
-            L[j][i] = (A[j, i] - summ) / U[i][i]
-            op += 2
 
     return Matrix(L), Matrix(U), op
 
-
-def lu_solve(L, U, b):
+def lu_solve(L: Matrix, U: Matrix, b: Vector):
     n = L.rows
     ops = 0
     y = [0.0] * n
+
     for i in range(n):
-        summ = b[i]
-        for j in range(i):
-            summ -= L[i, j] * y[j]
-            ops += 2
-        y[i] = summ
+        if i == 0:
+            y[i] = b[i]
+        else:
+            summ = 0.0
+            for j in range(i):
+                summ += L[i, j] * y[j]
+                ops += 2
+            y[i] = b[i] - summ
+            ops += 1
 
     x = [0.0] * n
     for i in range(n - 1, -1, -1):
-        summ = y[i]
-        for j in range(i + 1, n):
-            summ -= U[i, j] * x[j]
-            ops += 2
-        x[i] = summ / U[i, i]
-        ops += 1
+        if i == n - 1:
+            x[i] = y[i] / U[i, i]
+            ops += 1
+        else:
+            summ = 0.0
+            for j in range(i + 1, n):
+                summ += U[i, j] * x[j]
+                ops += 2
+            x[i] = (y[i] - summ) / U[i, i]
+            ops += 1
 
     return Vector(x), ops
 
-
-def lup_solve(L, U, P, b):
+def lup_solve(L: Matrix, U: Matrix, P: Matrix, b: Vector):
     ops = 0
     n = P.rows
-    Pb_data = [0.0] * len(b)
+    Pb_data = [0.0] * n
+
     for i in range(n):
         for j in range(n):
-            Pb_data[i] += P[i, j] * b[j]
-            ops+=2
+            if P[i, j] == 1.0:
+                Pb_data[i] = b[j]
+                break
+
     Pb = Vector(Pb_data)
 
     x, ops_lu = lu_solve(L, U, Pb)
     ops += ops_lu
 
     return x, ops
+
 
 
 def determinant_from_lu(U):
