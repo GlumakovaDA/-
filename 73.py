@@ -1,7 +1,8 @@
-import numpy as np
 import math
+import numpy as np
 from typing import List, Tuple
 import random
+
 
 class Vector:
     def __init__(self, data: List[float]):
@@ -159,65 +160,45 @@ class Matrix:
             print("Ошибка: вводите только числа!")
             return None
 
-    def inverse(matr):
-        if matr.rows != matr.cols:
-            raise ValueError("Матрица должна быть квадратной")
+        def condition_number(matr, norm_type):
+            try:
+                A_inv = matr.inverse()
 
-        n = matr.rows
-        augmented = []
-        for i in range(n):
-            row = matr.data[i][:] + [1.0 if i == j else 0.0 for j in range(n)]
-            augmented.append(row)
+                if norm_type == '1':
+                    norm_A = matr.norm_1()
+                    norm_A_inv = A_inv.norm_1()
+                elif norm_type == '2':
+                    norm_A = matr.norm_2()
+                    norm_A_inv = A_inv.norm_2()
+                elif norm_type == 'inf':
+                    norm_A = matr.norm_inf()
+                    norm_A_inv = A_inv.norm_inf()
+                elif norm_type == 'fro':
+                    norm_A = matr.norm_frobenius()
+                    norm_A_inv = A_inv.norm_frobenius()
+                else:
+                    raise ValueError("Неизвестный тип нормы. Используйте '1', '2', 'inf' или 'fro'")
 
-        for col in range(n):
-            pivot_row = col
-            for i in range(col + 1, n):
-                if abs(augmented[i][col]) > abs(augmented[pivot_row][col]):
-                    pivot_row = i
+                return norm_A * norm_A_inv
 
-            augmented[col], augmented[pivot_row] = augmented[pivot_row], augmented[col]
-
-            pivot_val = augmented[col][col]
-            if abs(pivot_val) < 1e-10:
-                raise ValueError("Матрица вырождена или плохо обусловлена")
-
-            for j in range(2 * n):
-                augmented[col][j] /= pivot_val
-
-            for i in range(n):
-                if i != col:
-                    factor = augmented[i][col]
-                    for j in range(2 * n):
-                        augmented[i][j] -= factor * augmented[col][j]
-
-        inverse_data = [row[n:2 * n] for row in augmented]
-        return Matrix(inverse_data)
-
-    def condition_number(matr, norm_type):
-        try:
-            A_inv = matr.inverse()
-            if norm_type == '1':
-                norm_A = matr.norm_1()
-                norm_A_inv = A_inv.norm_1()
-            elif norm_type == '2':
-                norm_A = matr.norm_2()
-                norm_A_inv = A_inv.norm_2()
-            elif norm_type == 'inf':
-                norm_A = matr.norm_inf()
-                norm_A_inv = A_inv.norm_inf()
-            elif norm_type == 'fro':
-                norm_A = matr.norm_frobenius()
-                norm_A_inv = A_inv.norm_frobenius()
-            else:
-                raise ValueError("Неизвестный тип нормы. Используйте '1', '2', 'inf' или 'fro'")
-
-            return norm_A * norm_A_inv
-
-        except ValueError as e:
+            except ValueError as e:
                 print(f"Ошибка при вычислении числа обусловленности: {e}")
                 return float('inf')
 
-def gauss_solve(A: Matrix, b: Vector, pivot_type: str = 'none'):
+
+def analyze(A, b: Vector = None):
+    norms = ['1', '2', 'inf', 'fro']
+    for norm in norms:
+        cond = A.condition_number(norm)
+        print(f"\nЧисло обусловленности (норма {norm}): {cond:.6e}")
+
+        if cond > 1e15:
+            print(f"Плохо обусловлена")
+        else:
+            print(f"Хорошо обусловлена")
+
+
+def gauss_solve(A, b, pivot_type: str = 'none'):
     n = A.rows
     mat = [[A[i, j] for j in range(n)] for i in range(n)]
     vec = [b[i] for i in range(n)]
@@ -231,14 +212,12 @@ def gauss_solve(A: Matrix, b: Vector, pivot_type: str = 'none'):
             if max_row != k:
                 mat[k], mat[max_row] = mat[max_row], mat[k]
                 vec[k], vec[max_row] = vec[max_row], vec[k]
-                operations_count += n + 1
 
         elif pivot_type == 'row':
             max_col = max(range(k, n), key=lambda j: abs(mat[k][j]))
             if max_col != k:
                 for i in range(n):
                     mat[i][k], mat[i][max_col] = mat[i][max_col], mat[i][k]
-                operations_count += n
                 col_perm[k], col_perm[max_col] = col_perm[max_col], col_perm[k]
 
         elif pivot_type == 'full':
@@ -248,17 +227,14 @@ def gauss_solve(A: Matrix, b: Vector, pivot_type: str = 'none'):
                     if abs(mat[i][j]) > abs(max_val):
                         max_val = mat[i][j]
                         max_i, max_j = i, j
-            operations_count += (n - k) * (n - k)
 
             if max_i != k:
                 mat[k], mat[max_i] = mat[max_i], mat[k]
                 vec[k], vec[max_i] = vec[max_i], vec[k]
-                operations_count += n + 1
 
             if max_j != k:
                 for i in range(n):
                     mat[i][k], mat[i][max_j] = mat[i][max_j], mat[i][k]
-                operations_count += n
                 col_perm[k], col_perm[max_j] = col_perm[max_j], col_perm[k]
 
         pivot = mat[k][k]
@@ -289,6 +265,13 @@ def gauss_solve(A: Matrix, b: Vector, pivot_type: str = 'none'):
             x[col_perm[i]] = x_temp[i]
 
     return Vector(x), operations_count
+
+
+
+
+def generate_matrix(n, min_val=-10, max_val=10, ensure_invertible=True):
+    A = np.random.uniform(min_val, max_val, size=(n, n))
+    return A
 
 
 def lup_decomposition(A):
@@ -325,7 +308,7 @@ def lup_decomposition(A):
     return Matrix(L), Matrix(U), Matrix(P), op
 
 
-def lu_decomposition(A):
+def lu_decomposition(A: Matrix):
     n = A.rows
     L = [[0.0] * n for _ in range(n)]
     U = [[0.0] * n for _ in range(n)]
@@ -333,56 +316,74 @@ def lu_decomposition(A):
 
     for i in range(n):
         for j in range(i, n):
-            summ = 0.0
-            for k in range(i):
-                summ += L[i][k] * U[k][j]
-                op += 2
-            U[i][j] = A[i, j] - summ
-            op += 1
+            if i == 0:
+                U[i][j] = A[i, j]
+            else:
+                summ = 0.0
+                for k in range(i):
+                    summ += L[i][k] * U[k][j]
+                    op += 2
+                U[i][j] = A[i, j] - summ
+                op += 1
 
         L[i][i] = 1.0
+
         for j in range(i + 1, n):
-            summ = 0.0
-            for k in range(i):
-                summ += L[j][k] * U[k][i]
+            if i == 0:
+                L[j][i] = A[j, i] / U[i][i]
+                op += 1
+            else:
+                summ = 0.0
+                for k in range(i):
+                    summ += L[j][k] * U[k][i]
+                    op += 2
+                L[j][i] = (A[j, i] - summ) / U[i][i]
                 op += 2
-            L[j][i] = (A[j, i] - summ) / U[i][i]
-            op += 2
 
     return Matrix(L), Matrix(U), op
 
-
-def lu_solve(L, U, b):
+def lu_solve(L: Matrix, U: Matrix, b: Vector):
     n = L.rows
     ops = 0
     y = [0.0] * n
+
     for i in range(n):
-        summ = b[i]
-        for j in range(i):
-            summ -= L[i, j] * y[j]
-            ops += 2
-        y[i] = summ
+        if i == 0:
+            y[i] = b[i]
+        else:
+            summ = 0.0
+            for j in range(i):
+                summ += L[i, j] * y[j]
+                ops += 2
+            y[i] = b[i] - summ
+            ops += 1
 
     x = [0.0] * n
     for i in range(n - 1, -1, -1):
-        summ = y[i]
-        for j in range(i + 1, n):
-            summ -= U[i, j] * x[j]
-            ops += 2
-        x[i] = summ / U[i, i]
-        ops += 1
+        if i == n - 1:
+            x[i] = y[i] / U[i, i]
+            ops += 1
+        else:
+            summ = 0.0
+            for j in range(i + 1, n):
+                summ += U[i, j] * x[j]
+                ops += 2
+            x[i] = (y[i] - summ) / U[i, i]
+            ops += 1
 
     return Vector(x), ops
 
-
-def lup_solve(L, U, P, b):
+def lup_solve(L: Matrix, U: Matrix, P: Matrix, b: Vector):
     ops = 0
     n = P.rows
-    Pb_data = [0.0] * len(b)
+    Pb_data = [0.0] * n
+
     for i in range(n):
         for j in range(n):
-            Pb_data[i] += P[i, j] * b[j]
-            ops+=2
+            if P[i, j] == 1.0:
+                Pb_data[i] = b[j]
+                break
+
     Pb = Vector(Pb_data)
 
     x, ops_lu = lu_solve(L, U, Pb)
@@ -391,58 +392,69 @@ def lup_solve(L, U, P, b):
     return x, ops
 
 
-def cholesky_decomposition(A: Matrix):
 
+def determinant_from_lu(U):
+    det = 1.0
+    for i in range(U.rows):
+        det *= U[i, i]
+    return det
+
+def cholesky_decomposition(A: Matrix) -> Tuple[Matrix, int]:
     n = A.rows
-    L = [[0.0] * n for _ in range(n)]
-    op = 0
+    if A.rows != A.cols:
+        raise ValueError("Матрица должна быть квадратной")
 
     for i in range(n):
-        sum_sq = 0.0
-        for k in range(i):
-            sum_sq += L[i][k] ** 2
-            op += 2
-
-        diag_el = A[i, i] - sum_sq
-
-        L[i][i] = math.sqrt(diag_el)
-        op += 2
-
         for j in range(i + 1, n):
-            sum_prod = 0.0
-            for k in range(i):
-                sum_prod += L[j][k] * L[i][k]
-                op += 2
+            if abs(A[i, j] - A[j, i]) > 1e-10:
+                raise ValueError("Матрица несимметрична")
 
-            L[j][i] = (A[j, i] - sum_prod) / L[i][i]
-            op += 2
-
-    return Matrix(L), op
-
-
-def cholesky_solve(L, b):
-    n = len(b)
-    y = Vector([0.0] * n)
-    x = Vector([0.0] * n)
-    ops = 0
+    L = [[0.0] * n for _ in range(n)]
+    ops_count = 0
 
     for i in range(n):
-        sum_ly = 0.0
-        for j in range(i):
-            sum_ly += L[i, j] * y[j]
-            ops += 2
-        y[i] = (b[i] - sum_ly) / L[i, i]
-        ops += 2
+        for j in range(i + 1):
+            s = 0.0
+            for k in range(j):
+                s += L[i][k] * L[j][k]
+                ops_count += 2
 
-    for i in range(n-1, -1, -1):
-        sum_ltx = 0.0
-        for j in range(i+1, n):
-            sum_ltx += L[j, i] * x[j]
-            ops += 2
-        x[i] = (y[i] - sum_ltx) / L[i, i]
-        ops += 2
+            if i == j:
+                val = A[i, i] - s
+                ops_count += 1
+                if val <= 0:
+                    raise ValueError("Матрица не положительно определённая")
+                L[i][j] = math.sqrt(val)
+            else:
+                L[i][j] = (A[i, j] - s) / L[j][j]
+                ops_count += 2
 
-    return x, ops
+    return Matrix(L), ops_count
+
+def cholesky_solve(L: Matrix, b: Vector) -> Tuple[Vector, int]:
+    n = L.rows
+    y = [0.0] * n
+    x = [0.0] * n
+    ops_count = 0
+
+    for i in range(n):
+        s = 0.0
+        for k in range(i):
+            s += L[i, k] * y[k]
+            ops_count += 2
+        y[i] = (b[i] - s) / L[i, i]
+        ops_count += 2
+
+    for i in range(n - 1, -1, -1):
+        s = 0.0
+        for k in range(i + 1, n):
+            s += L[k, i] * x[k]
+            ops_count += 2
+        x[i] = (y[i] - s) / L[i, i]
+        ops_count += 2
+
+    return Vector(x), ops_count
+
 
 
 
@@ -555,7 +567,6 @@ def run_all_tests(n, A, x_true_data):
     print(f"\nСравнение по операциям:")
     print(f"Gauss: {cnt_g}")
     print(f"LU: {cnt_lu + ops_lu}")
-    print(f"LUP: {cnt_lup + ops_lup}")
     print(f"Cholesky: {ops_chol_decomp + ops_chol_solve}")
 
 
@@ -608,34 +619,6 @@ def test_cholesky():
         print("ОШИБКА", e)
 
 
-def compare_cholesky_theory():
-    n = 5
-    A_spd_np = generate_spd_matrix(n)
-    A_spd = Matrix(A_spd_np.tolist())
-
-    x_true = Vector([random.uniform(-10, 10) for _ in range(n)])
-    b = A_spd @ x_true
-
-    print("\n" + "=" * 60)
-    print("СРАВНЕНИЕ С ТЕОРЕТИЧЕСКИМИ ОЦЕНКАМИ")
-    print("=" * 60)
-
-    L, chol_decomp_ops = cholesky_decomposition(A_spd)
-    x_chol, chol_solve_ops = cholesky_solve(L, b)
-    chol_total = chol_decomp_ops + chol_solve_ops
-
-    x_gauss, gauss_ops = gauss_solve(A_spd, b, pivot_type='none')
-
-    print(f"\nПрактические результаты (n={n}):")
-    print(f"Холецкий: {chol_total} операций")
-    print(f"Гаусс: {gauss_ops} операций")
-
-    print(f"\nТеоретические оценки (n={n}):")
-    chol_theory = (n ** 3) / 3 + 2 * (n ** 2)
-    gauss_theory = 2 * (n ** 3) / 3
-    print(f"Холецкий: ~{chol_theory:.0f} операций")
-    print(f"Гаусс: ~{gauss_theory:.0f} операций")
-
 
 if __name__ == "__main__":
     n = 5
@@ -645,4 +628,3 @@ if __name__ == "__main__":
 
     test_cholesky()
 
-    compare_cholesky_theory()
